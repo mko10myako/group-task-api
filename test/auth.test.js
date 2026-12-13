@@ -27,14 +27,6 @@ before(async () => {
   );
 });
 
-after(async () => {
-  if (testUser) {
-    await User.findByIdAndDelete(testUser._id);
-  }
-
-  await mongoose.disconnect();
-});
-
 test("valid token returns current user", async () => {
   const response = await request(app)
     .get("/api/v1/auth/me")
@@ -66,4 +58,34 @@ test("invalid token returns 401", async () => {
     response.body.message,
     "Invalid or expired token."
   );
+});
+
+test("missing email returns 400", async () => {
+  const response = await request(app)
+    .post("/api/v1/auth/register")
+    .send( { name: "No Email", password: "password123" });
+  
+  assert.equal(response.statusCode, 400);
+  assert.equal(response.body.success, false);
+  assert.equal(response.body.message, "Name, email, and password are required.");
+
+});
+
+test("User model rejects no email", async () => {
+  await assert.rejects(
+      User.create({
+        name: "No Email",
+        password: "password123",
+      })
+    ); 
+});
+
+after(async () => {
+  if (testUser) {
+    await User.findByIdAndDelete(testUser._id);
+  }
+
+  await User.deleteMany({ name: "No Email" });
+
+  await mongoose.disconnect();
 });

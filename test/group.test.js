@@ -1,3 +1,7 @@
+// i wrote outsider Act and Assert from memmory and only a couple of 2 secs peek
+// and then get fix from Chloe
+// syntax is confusing abit im working on it
+
 import "dotenv/config";
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -109,8 +113,11 @@ assert.deepEqual(
 );
 });
 
+
+
 test("groups: valid group ID returns one group" , async () => {
   const response = await request(app)
+
     .get(`/api/v1/groups/${createdGroup._id}`)
     .set("Authorization", `Bearer ${validToken}`)
 
@@ -202,6 +209,326 @@ test("groups: a member who is not the owner can get the group", async () => {
   assert.equal(response.statusCode, 200);
   assert.equal(response.body.success, true);
   assert.equal(response.body.group._id, createdGroup._id);
+});
+
+
+test("groups: owner can add a member", async () => {
+  let owner;
+  let userToAdd;
+  let group;
+
+  try {
+    // Arrange
+    owner = await User.create({
+      name: "Add Member Owner",
+      email: `owner-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+    const ownerToken = jwt.sign(
+      { userId: owner._id.toString() },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN }
+    );
+
+    userToAdd = await User.create({
+      name: "User To Add",
+      email: `member-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+    group = await Group.create({
+      name: "Add Member Group",
+      owner: owner._id,
+      members: [
+        {
+          user: owner._id,
+          role: "owner",
+        },
+      ],
+    });
+
+    // Act
+    const response = await request(app)
+      .post(`/api/v1/groups/${group._id}/members`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ userId: userToAdd._id.toString() });
+
+    // Assert the response
+    assert.equal(response.statusCode, 201);
+    assert.equal(response.body.success, true);
+
+    assert.ok(
+      response.body.group.members.some(
+        (member) =>
+          member.user === userToAdd._id.toString() &&
+          member.role === "member"
+      )
+    );
+
+    // Assert MongoDB saved the membership
+    const savedGroup = await Group.findById(group._id);
+
+    assert.equal(savedGroup.members.length, 2);
+
+    assert.ok(
+      savedGroup.members.some(
+        (member) => member.user.equals(userToAdd._id)
+      )
+    );
+  } finally {
+    if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (userToAdd?._id) {
+      await User.findByIdAndDelete(userToAdd._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);
+    }
+  }
+});
+
+test ("Outsider cannot add a member", async () => {
+  let owner;
+  let outsider;
+  let userToAdd;
+  let group;
+
+  try {
+    owner = await User.create({
+      name: "Group Owner",
+      email: `owner-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+    outsider = await User.create({
+      name: "Outsider",
+      email: `outsider-${Date.now()}@example.com`,
+      password: "password123", 
+    });
+
+    const outsiderToken = jwt.sign(
+      { userId: outsider._id.toString() },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN }
+    );
+
+    userToAdd = await User.create({
+      name: "User Not Added",
+      email: `not-added-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+     group = await Group.create({
+      name: "Outsider Test Group",
+      owner: owner._id,
+      members: [
+        { user: owner._id, role: "owner" },
+      ],
+    });
+
+    // Act
+    const response = await request(app)
+      .post(`/api/v1/groups/${group._id}/members`)
+      .set("Authorization" , `Bearer ${outsiderToken}`)
+      .send({ userId: userToAdd._id.toString() });
+
+
+    // Assert
+    assert.equal(response.statusCode, 404);
+    assert.equal(response.body.success, false);
+    assert.equal(response.body.message, "Group not found.");
+    
+
+  } finally {
+    if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (userToAdd?._id) {
+      await User.findByIdAndDelete(userToAdd._id);
+    }
+
+    if (outsider?._id) {
+      await User.findByIdAndDelete(outsider._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);
+    }
+  }
+
+})
+test("groups: non-owner member cannot add a member", async () => {
+  let owner;
+  let nonOwnerMember;
+  let userToAdd;
+  let group;
+
+  try {
+    // Arrange
+    owner = await User.create({
+      name: "Group Owner",
+      email: `owner-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+    nonOwnerMember = await User.create({
+      name: "Non-Owner Member",
+      email: `non-owner-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+    const nonOwnerToken = jwt.sign(
+      { userId: nonOwnerMember._id.toString() },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN }
+    );
+
+    userToAdd = await User.create({
+      name: "User Not Added",
+      email: `not-added-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+    group = await Group.create({
+      name: "Owner Permission Group",
+      owner: owner._id,
+      members: [
+        { user: owner._id, role: "owner" },
+        { user: nonOwnerMember._id, role: "member" },
+      ],
+    });
+
+    // Act
+    const response = await request(app)
+      .post(`/api/v1/groups/${group._id}/members`)
+      .set("Authorization", `Bearer ${nonOwnerToken}`)
+      .send({ userId: userToAdd._id.toString() });
+
+    // Assert response
+    assert.equal(response.statusCode, 403);
+    assert.equal(response.body.success, false);
+    assert.equal(
+      response.body.message,
+      "Only the group owner can add members."
+    );
+
+    // Assert database did not change
+    const savedGroup = await Group.findById(group._id);
+
+    assert.equal(savedGroup.members.length, 2);
+
+    assert.equal(
+      savedGroup.members.some(
+        (member) => member.user.equals(userToAdd._id)
+      ),
+      false
+    );
+  } finally {
+    if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (userToAdd?._id) {
+      await User.findByIdAndDelete(userToAdd._id);
+    }
+
+    if (nonOwnerMember?._id) {
+      await User.findByIdAndDelete(nonOwnerMember._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);
+    }
+  }
+});
+
+test("group: owner cannot add the same user twice", async() => {
+  let owner;
+  let userToAdd;
+  let group;
+
+  // Arrange
+  try{
+    owner = await User.create({
+      name: "Duplicate Test Owner",
+      email: `duplicate-owner-${Date.now()}@example.com`,
+      password: "password123"
+    });
+
+    const ownerToken = jwt.sign(
+      { userId: owner._id.toString() },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN }
+    );
+
+    userToAdd = await User.create({
+      name: "Duplicate Test Member",
+      email: `duplicate-member-${Date.now()}@example.com`,
+      password: "password123"
+    });
+
+    group = await Group.create({
+      name: "Duplicate Member Group",
+      owner: owner._id,
+      members: [
+        {
+          user: owner._id,
+          role: "owner",
+        },
+      ],
+    });
+
+  //Act
+
+  const firstRespond = await request(app)
+    .post(`/api/v1/groups/${group._id}/members`)
+    .set("Authorization", `Bearer ${ownerToken}`)
+    .send({ userId: userToAdd._id.toString() });
+
+    assert.equal(firstRespond.statusCode, 201);
+
+
+  const secondRespond = await request(app)
+    .post(`/api/v1/groups/${group._id}/members`)
+    .set("Authorization" , `Bearer ${ownerToken}`)
+    .send({ userId: userToAdd._id.toString() } )
+
+    assert.equal(secondRespond.statusCode, 409);
+    assert.equal(secondRespond.body.success, false);
+    assert.equal(
+      secondRespond.body.message,
+      "User is already a member of this group."
+    );
+
+    const savedGroup = await Group.findById(group._id);
+
+    assert.equal(savedGroup.members.length, 2);
+
+    assert.equal(
+      savedGroup.members.filter((member) =>
+        member.user.equals(userToAdd._id)
+        ).length,
+        1
+    );
+
+  } finally {
+    if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (userToAdd?._id) {
+      await User.findByIdAndDelete(userToAdd._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);
+    }
+}
 });
 
 after(async () => {

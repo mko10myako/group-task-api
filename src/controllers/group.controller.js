@@ -1,4 +1,5 @@
 import Group from "../models/group.model.js";
+import User from "../models/user.model.js";
 import mongoose from "mongoose";
 
 export const createGroup = async (req, res) => {
@@ -102,3 +103,97 @@ export const getGroupById = async (req, res) => {
     });
   }
 };
+
+export const addMember = async (req, res) => {
+  try {
+    const { groupId } = req.params;
+    const { userId } = req.body;
+
+    if (
+      !mongoose.isValidObjectId(groupId) ||
+      !mongoose.isValidObjectId(userId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid group ID and user ID are required.",
+      });
+    }
+
+    const group = await Group.findById(groupId);
+
+    if (!group) {
+      return res.status(404).json({
+        success: false,
+        message: "Group not found.",
+      });
+    }
+
+    const isOwner = group.owner.equals(req.user._id);
+
+    const isMember = group.members.some((member) =>
+      member.user.equals(req.user._id)
+    );
+
+    if (!isOwner && !isMember) {
+      return res.status(404).json({
+        success: false,
+        message: "Group not found.",
+      });
+    }
+
+    if (!isOwner) {
+      return res.status(403).json({
+        success: false,
+        message: "Only the group owner can add members.",
+      });
+    }
+  
+
+    const userToAdd = await User.findById(userId);
+
+    if (!userToAdd) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found.",
+      });
+    }
+
+    const updatedGroup = await Group.findOneAndUpdate(
+      {
+        _id: groupId,
+        "members.user": { $ne: userToAdd._id },
+      },
+      {
+        $push: {
+          members: {
+            user: userToAdd._id,
+            role: "member",
+          },
+        },
+      },
+      {
+        returnDocument: "after",
+        runValidators: true,
+      }
+    );
+
+    if (!updatedGroup) {
+      return res.status(409).json({
+        success: false,
+        message: "User is already a member of this group.",
+      });
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: "Member added successfully.",
+      group: updatedGroup,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to add member.",
+    });
+  }
+};
+
