@@ -586,12 +586,85 @@ assert.equal(groupAfter.members.length, 1);
     }
 
     if (owner?._id) {
-      await User.findByIdAndDelete(owner._id);
+      await User.findByIdAndDelete(owner._id);           
     }
 }
 
 });
 
+test("group: owner can delete a member", async() => {
+  let group;
+  let owner;
+  let member;
+
+  try {
+    owner = await User.create({
+      name: "group owner",
+      email: `group-owner-${Date.now()}@example.com`,
+      password: "password123"
+    });
+
+    const ownerToken = jwt.sign(
+      { userId: owner._id.toString()},
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN }
+    );
+
+    member = await User.create({
+      name: "group member",
+      email: `group-member-${Date.now()}@example.com`,
+      password: "password123"
+    });
+
+    group = await Group.create({
+      name: "owner delete a member group",
+      owner: owner._id,
+      members: [
+        {
+          user: owner._id,
+          role: "owner",
+        },
+        {
+          user: member._id,
+          role: "member",
+        }
+      ]
+    });
+
+    const response = await request(app)
+      .delete(`/api/v1/groups/${group._id}/members/${member._id}`)
+      .set("Authorization" , `Bearer ${ownerToken}`);
+
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.success, true);
+    //assert.equal(response.body.message, "The member is deleted.");
+    
+    const savedGroup = await Group.findById(group._id);
+    
+    assert.equal(savedGroup.members.length, 1);
+    assert.equal(
+       savedGroup.members.some((groupMember) => 
+      groupMember.user.equals(member._id)  
+    ),
+    false
+    );
+
+  } finally{
+    if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);           
+    }
+
+    if (member?._id) {
+      await User.findByIdAndDelete(member._id);           
+    }
+  }
+
+});
 
 after(async () => {
   if (memberUser?._id) {
