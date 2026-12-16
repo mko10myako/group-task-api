@@ -531,6 +531,68 @@ test("group: owner cannot add the same user twice", async() => {
 }
 });
 
+test("group: owner cannot add non-user", async() => {
+
+//arrange
+let owner;
+let fakeId;
+let group;
+
+try {
+  owner = await User.create({
+    name: "nonuser test owner",
+    email: `nonuser-owner-${Date.now()}@example.com`,
+    password: "password123"
+  });
+
+  const ownerToken = jwt.sign(
+    { userId: owner._id.toString() },
+    process.env.JWT_SECRET,
+    { expiresIn: process.env.JWT_EXPIRES_IN}
+  );
+  
+  fakeId = new mongoose.Types.ObjectId();
+
+  group = await Group.create({
+    name: "owner adding non-user group",
+    owner: owner._id,
+    members: [
+       {
+          user: owner._id,
+          role: "owner",
+        },
+    ],
+  }
+  );
+
+//Act
+const response = await request(app)
+  .post(`/api/v1/groups/${group._id}/members`)
+  .set("Authorization", `Bearer ${ownerToken}`)
+  .send( { userId : fakeId.toString() } );
+
+
+// assert 
+assert.equal(response.statusCode, 404);
+assert.equal(response.body.success, false);
+assert.equal(response.body.message, "User not found.");
+
+const groupAfter = await Group.findById(group._id);
+assert.equal(groupAfter.members.length, 1);
+
+} finally {
+  if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);
+    }
+}
+
+});
+
+
 after(async () => {
   if (memberUser?._id) {
     await User.findByIdAndDelete(memberUser._id);

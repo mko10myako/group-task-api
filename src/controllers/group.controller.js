@@ -158,6 +158,7 @@ export const addMember = async (req, res) => {
       });
     }
 
+
     const updatedGroup = await Group.findOneAndUpdate(
       {
         _id: groupId,
@@ -189,6 +190,7 @@ export const addMember = async (req, res) => {
       message: "Member added successfully.",
       group: updatedGroup,
     });
+    
   } catch (error) {
     return res.status(500).json({
       success: false,
