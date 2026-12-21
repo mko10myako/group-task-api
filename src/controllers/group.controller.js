@@ -241,10 +241,10 @@ export const removeMember = async (req, res) => {
 
     if (group.owner.equals(userId)) {
       return res.status(403).json({
-        success: false,
-        message: "Owner cannot be removed from the group."
-      })
-    }
+      success: false,
+      message: "Owner cannot be removed from the group.",
+    });
+}
 
     const updatedGroup = await Group.findOneAndUpdate(
       { _id: groupId, "members.user": userId },
