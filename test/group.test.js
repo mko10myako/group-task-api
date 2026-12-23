@@ -638,7 +638,6 @@ test("group: owner can delete a member", async() => {
 
     assert.equal(response.statusCode, 200);
     assert.equal(response.body.success, true);
-    //assert.equal(response.body.message, "The member is deleted.");
     
     const savedGroup = await Group.findById(group._id);
     
