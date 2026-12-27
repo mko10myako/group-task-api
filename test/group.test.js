@@ -291,7 +291,7 @@ test("group: owner can add a member", async () => {
   }
 });
 
-test ("Outsider cannot add a member", async () => {
+test ("group: outsider cannot add a member", async () => {
   let owner;
   let outsider;
   let userToAdd;
@@ -361,7 +361,81 @@ test ("Outsider cannot add a member", async () => {
     }
   }
 
-})
+});
+
+test("group: outsider cannot remove a member", async () => {
+  let owner;
+  let memberToRemove;
+  let outsider;
+  let group;
+
+  try {
+    owner = await User.create({
+      name: "Group Owner",
+      email: `owner-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+    memberToRemove = await User.create({
+      name: "member to remove",
+      email: `memberToRemove-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+    outsider = await User.create({
+      name: "outsider",
+      email: `outsider-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+    const outsiderToken = jwt.sign(
+      {userId: outsider._id.toString()},
+      process.env.JWT_SECRET,
+      {expiresIn : process.env.JWT_EXPIRES_IN}
+    );
+
+    group = await Group.create({
+      name: "Outsider tries to remove a member Group",
+      owner: owner._id,
+      members: [
+        { user: owner._id, role: "owner" },
+        { user: memberToRemove._id, role: "member" },
+      ],
+    });
+
+    const response = await request (app) 
+      .delete(`/api/v1/groups/${group._id}/members/${memberToRemove._id}`)
+      .set("Authorization" , `Bearer ${outsiderToken}`);
+
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.success, false);
+    assert.equal(response.body.message, "Group not found." );
+
+    const savedGroup = await Group.findById(group._id);
+
+    assert.equal(savedGroup.members.some( (member) => member.user.equals(memberToRemove._id)),
+    true 
+    );
+    
+  } finally {
+    if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (memberToRemove?._id) {
+      await User.findByIdAndDelete(memberToRemove._id);
+    }
+
+    if (outsider?._id) {
+      await User.findByIdAndDelete(outsider._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);
+    }
+  }
+});
 test("group: non-owner member cannot add a member", async () => {
   let owner;
   let nonOwnerMember;
