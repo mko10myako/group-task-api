@@ -683,6 +683,87 @@ test("group: owner cannot add the same user twice", async() => {
 }
 });
 
+test("group: owner cannot remove a user who is not a member", async () => {
+  let owner;
+  let userToRemove;
+  let member;
+  let group;
+
+  try {
+    owner = await User.create({
+       name: "owner",
+       email: `owner-${Date.now()}@example.com`,
+       password: "password123",
+    });
+
+    const ownerToken = jwt.sign(
+      {userId : owner._id.toString()},
+      process.env.JWT_SECRET,
+      {expiresIn: process.env.JWT_EXPIRES_IN }
+    );
+
+      member = await User.create({
+       name: "member",
+       email: `member-${Date.now()}@example.com`,
+       password: "password123",
+    });
+
+    userToRemove = await User.create({
+       name: "userToRemove",
+       email: `userToRemove-${Date.now()}@example.com`,
+       password: "password123"
+    });
+
+    group = await Group.create({
+      name: "owner cannot remove non-member group",
+      owner: owner._id,
+      members: [
+        { user: owner._id , role: "owner"},
+        { user: member._id , role: "member"},
+      ]
+    });
+
+    const response = await request(app)
+    .delete(`/api/v1/groups/${group._id}/members/${userToRemove._id}`)
+    .set("Authorization" , `Bearer ${ownerToken}`);
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.success, false);
+    assert.equal(response.body.message, "Member not found in group.");
+
+
+    const savedGroup = await Group.findById(group._id);
+
+    assert.equal(savedGroup.members.length, 2);
+    assert.equal(savedGroup.members.some(
+      (member) => member.user.equals(owner._id)),
+    true
+    );
+    assert.equal(savedGroup.members.some(
+      (m) => m.user.equals(member._id)),
+    true
+    );
+
+  } finally {
+     if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (userToRemove?._id) {
+      await User.findByIdAndDelete(userToRemove._id);
+    }
+
+    if (member?._id) {
+      await User.findByIdAndDelete(member._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);
+    }
+  }
+
+});
+
 test("group: owner cannot add non-user", async() => {
 
 //arrange
