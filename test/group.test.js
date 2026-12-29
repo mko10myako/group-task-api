@@ -115,7 +115,7 @@ assert.deepEqual(
 
 
 
-test("groups: valid group ID returns one group" , async () => {
+test("group: valid group ID returns one group" , async () => {
   const response = await request(app)
 
     .get(`/api/v1/groups/${createdGroup._id}`)
@@ -126,7 +126,7 @@ test("groups: valid group ID returns one group" , async () => {
   assert.equal(response.body.group._id, createdGroup._id);
     });
 
-test("groups: missing name returns 400", async () => {
+test("group: missing name returns 400", async () => {
   const response = await request(app)
     .post("/api/v1/groups")
     .set("Authorization", `Bearer ${validToken}`)
@@ -144,7 +144,7 @@ test("groups: missing name returns 400", async () => {
 
 });
 
-test("groups: malformed group ID returns 400", async () => {
+test("group: malformed group ID returns 400", async () => {
   const response = await request(app)
     .get("/api/v1/groups/not-a-valid-id")
     .set("Authorization", `Bearer ${validToken}`);
@@ -153,7 +153,7 @@ test("groups: malformed group ID returns 400", async () => {
   assert.equal(response.body.success, false);
 });
 
-test("groups: missing token returns 401", async () => {
+test("group: missing token returns 401", async () => {
   const response = await request(app)
     .post("/api/v1/groups")
     .send({
@@ -169,7 +169,7 @@ test("groups: missing token returns 401", async () => {
   );
 });
 
-test("groups: valid but nonexistent group ID returns 404", async () => {
+test("group: valid but nonexistent group ID returns 404", async () => {
   const missingGroupId = new mongoose.Types.ObjectId().toString();
 
   const response = await request(app)
@@ -182,7 +182,7 @@ test("groups: valid but nonexistent group ID returns 404", async () => {
 
 });
 
-test("groups: a logged-in nonmember requesting an existing group receives 404 so the API does not reveal that the group exists", async () => {
+test("group: a logged-in nonmember requesting an existing group receives 404 so the API does not reveal that the group exists", async () => {
   const response = await request(app)
     .get(`/api/v1/groups/${createdGroup._id}`)
     .set("Authorization", `Bearer ${nonMemberToken}`);
@@ -192,7 +192,7 @@ test("groups: a logged-in nonmember requesting an existing group receives 404 so
   assert.equal(response.body.message, "Group not found.");
 });
 
-test("groups: a member who is not the owner can get the group", async () => {
+test("group: a member who is not the owner can get the group", async () => {
   await Group.findByIdAndUpdate(createdGroup._id, {
     $push: {
       members: {
@@ -212,7 +212,7 @@ test("groups: a member who is not the owner can get the group", async () => {
 });
 
 
-test("groups: owner can add a member", async () => {
+test("group: owner can add a member", async () => {
   let owner;
   let userToAdd;
   let group;
@@ -291,7 +291,7 @@ test("groups: owner can add a member", async () => {
   }
 });
 
-test ("Outsider cannot add a member", async () => {
+test ("group: outsider cannot add a member", async () => {
   let owner;
   let outsider;
   let userToAdd;
@@ -361,8 +361,82 @@ test ("Outsider cannot add a member", async () => {
     }
   }
 
-})
-test("groups: non-owner member cannot add a member", async () => {
+});
+
+test("group: outsider cannot remove a member", async () => {
+  let owner;
+  let memberToRemove;
+  let outsider;
+  let group;
+
+  try {
+    owner = await User.create({
+      name: "Group Owner",
+      email: `owner-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+    memberToRemove = await User.create({
+      name: "member to remove",
+      email: `memberToRemove-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+    outsider = await User.create({
+      name: "outsider",
+      email: `outsider-${Date.now()}@example.com`,
+      password: "password123",
+    });
+
+    const outsiderToken = jwt.sign(
+      {userId: outsider._id.toString()},
+      process.env.JWT_SECRET,
+      {expiresIn : process.env.JWT_EXPIRES_IN}
+    );
+
+    group = await Group.create({
+      name: "Outsider tries to remove a member Group",
+      owner: owner._id,
+      members: [
+        { user: owner._id, role: "owner" },
+        { user: memberToRemove._id, role: "member" },
+      ],
+    });
+
+    const response = await request (app) 
+      .delete(`/api/v1/groups/${group._id}/members/${memberToRemove._id}`)
+      .set("Authorization" , `Bearer ${outsiderToken}`);
+
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.success, false);
+    assert.equal(response.body.message, "Group not found." );
+
+    const savedGroup = await Group.findById(group._id);
+
+    assert.equal(savedGroup.members.some( (member) => member.user.equals(memberToRemove._id)),
+    true 
+    );
+    
+  } finally {
+    if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (memberToRemove?._id) {
+      await User.findByIdAndDelete(memberToRemove._id);
+    }
+
+    if (outsider?._id) {
+      await User.findByIdAndDelete(outsider._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);
+    }
+  }
+});
+test("group: non-owner member cannot add a member", async () => {
   let owner;
   let nonOwnerMember;
   let userToAdd;
@@ -447,6 +521,84 @@ test("groups: non-owner member cannot add a member", async () => {
   }
 });
 
+test("group: non-owner member cannot remove a member", async () => {
+
+let group;
+let owner;
+let nonOwnerMember;
+let memberToRemove;
+
+try {
+  owner = await User.create({
+    name: "owner",
+    email: `owner-${Date.now()}@example.com`,
+    password: "password123"
+  });
+
+  nonOwnerMember = await User.create({
+    name: "non-owner member",
+    email: `nonOwnerMember-${Date.now()}@example.com`,
+    password: "password123"
+  });
+
+  const nonOwnerMemberToken = jwt.sign(
+    { userId: nonOwnerMember._id.toString() } ,
+    process.env.JWT_SECRET,
+    { expiresIn: process.env.JWT_EXPIRES_IN }
+  );
+
+  memberToRemove = await User.create({
+    name: "member to remove",
+    email: `memberToRemove-${Date.now()}@example.com`,
+    password: "password123"
+  });
+
+  group = await Group.create({
+    name: "non-owner member cannot remove member group",
+    owner: owner._id,
+    members: [
+      { user: owner._id, role: "owner" },
+      { user: nonOwnerMember._id, role: "member" },
+      { user: memberToRemove._id, role: "member"}
+    ]
+  });
+
+  const response = await request(app)
+    .delete(`/api/v1/groups/${group._id}/members/${memberToRemove._id}`)
+    .set("Authorization" , `Bearer ${nonOwnerMemberToken}`);
+
+
+  assert.equal(response.statusCode, 403);
+  assert.equal(response.body.success, false);
+  assert.equal(response.body.message, "Only the group owner can remove members.");
+
+  const savedGroup = await Group.findById(group._id);
+
+  assert.equal(
+    savedGroup.members.some( (member) => member.user.equals(memberToRemove._id) 
+  ) , 
+  true );
+    
+} finally {
+   if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (memberToRemove?._id) {
+      await User.findByIdAndDelete(memberToRemove._id);
+    }
+
+    if (nonOwnerMember?._id) {
+      await User.findByIdAndDelete(nonOwnerMember._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);
+    }
+  }
+}
+
+);
 test("group: owner cannot add the same user twice", async() => {
   let owner;
   let userToAdd;
@@ -531,6 +683,87 @@ test("group: owner cannot add the same user twice", async() => {
 }
 });
 
+test("group: owner cannot remove a user who is not a member", async () => {
+  let owner;
+  let userToRemove;
+  let member;
+  let group;
+
+  try {
+    owner = await User.create({
+       name: "owner",
+       email: `owner-${Date.now()}@example.com`,
+       password: "password123",
+    });
+
+    const ownerToken = jwt.sign(
+      {userId : owner._id.toString()},
+      process.env.JWT_SECRET,
+      {expiresIn: process.env.JWT_EXPIRES_IN }
+    );
+
+      member = await User.create({
+       name: "member",
+       email: `member-${Date.now()}@example.com`,
+       password: "password123",
+    });
+
+    userToRemove = await User.create({
+       name: "userToRemove",
+       email: `userToRemove-${Date.now()}@example.com`,
+       password: "password123"
+    });
+
+    group = await Group.create({
+      name: "owner cannot remove non-member group",
+      owner: owner._id,
+      members: [
+        { user: owner._id , role: "owner"},
+        { user: member._id , role: "member"},
+      ]
+    });
+
+    const response = await request(app)
+    .delete(`/api/v1/groups/${group._id}/members/${userToRemove._id}`)
+    .set("Authorization" , `Bearer ${ownerToken}`);
+
+    assert.equal(response.status, 404);
+    assert.equal(response.body.success, false);
+    assert.equal(response.body.message, "Member not found in group.");
+
+
+    const savedGroup = await Group.findById(group._id);
+
+    assert.equal(savedGroup.members.length, 2);
+    assert.equal(savedGroup.members.some(
+      (member) => member.user.equals(owner._id)),
+    true
+    );
+    assert.equal(savedGroup.members.some(
+      (m) => m.user.equals(member._id)),
+    true
+    );
+
+  } finally {
+     if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (userToRemove?._id) {
+      await User.findByIdAndDelete(userToRemove._id);
+    }
+
+    if (member?._id) {
+      await User.findByIdAndDelete(member._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);
+    }
+  }
+
+});
+
 test("group: owner cannot add non-user", async() => {
 
 //arrange
@@ -586,12 +819,136 @@ assert.equal(groupAfter.members.length, 1);
     }
 
     if (owner?._id) {
-      await User.findByIdAndDelete(owner._id);
+      await User.findByIdAndDelete(owner._id);           
     }
 }
 
 });
 
+test("group: owner can delete a member", async() => {
+  let group;
+  let owner;
+  let member;
+
+  try {
+    owner = await User.create({
+      name: "group owner",
+      email: `group-owner-${Date.now()}@example.com`,
+      password: "password123"
+    });
+
+    const ownerToken = jwt.sign(
+      { userId: owner._id.toString()},
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN }
+    );
+
+    member = await User.create({
+      name: "group member",
+      email: `group-member-${Date.now()}@example.com`,
+      password: "password123"
+    });
+
+    group = await Group.create({
+      name: "owner delete a member group",
+      owner: owner._id,
+      members: [
+        {
+          user: owner._id,
+          role: "owner",
+        },
+        {
+          user: member._id,
+          role: "member",
+        }
+      ]
+    });
+
+    const response = await request(app)
+      .delete(`/api/v1/groups/${group._id}/members/${member._id}`)
+      .set("Authorization" , `Bearer ${ownerToken}`);
+
+
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.success, true);
+    
+    const savedGroup = await Group.findById(group._id);
+    
+    assert.equal(savedGroup.members.length, 1);
+    assert.equal(
+       savedGroup.members.some((groupMember) => 
+      groupMember.user.equals(member._id)  
+    ),
+    false
+    );
+
+  } finally{
+    if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);           
+    }
+
+    if (member?._id) {
+      await User.findByIdAndDelete(member._id);           
+    }
+  }
+
+});
+
+test("group: owner cannot be removed" , async() => {
+  let group;
+  let owner;
+
+  try {
+
+    owner = await User.create({
+      name: "group-owner",
+      email: `group-owner-${Date.now()}@example.com`,
+      password: "password123"
+    });
+
+    const ownerToken = jwt.sign(
+      {userId: owner._id.toString() },
+      process.env.JWT_SECRET,
+      {expiresIn: process.env.JWT_EXPIRES_IN}
+    );
+
+    group = await Group.create({
+      name: "owner cannot be removed group",
+      owner: owner._id,
+      members: [
+        {
+          user: owner._id,
+          role: "owner"
+        },
+      ]
+    });
+
+    const response = await request(app)
+      .delete(`/api/v1/groups/${group._id}/members/${owner._id}`)
+      .set("Authorization" , `Bearer ${ownerToken}`);
+
+    assert.equal(response.statusCode, 403);
+    assert.equal(response.body.success, false)
+    assert.equal(response.body.message, "Owner cannot be removed from the group.");
+
+    const savedGroup = await Group.findById(group._id);
+
+    assert.equal(savedGroup.members.some((member) => member.user.equals(owner._id)), true);
+
+  } finally {
+    if (group?._id) {
+      await Group.findByIdAndDelete(group._id);
+    }
+
+    if (owner?._id) {
+      await User.findByIdAndDelete(owner._id);           
+    }
+  }
+});
 
 after(async () => {
   if (memberUser?._id) {
