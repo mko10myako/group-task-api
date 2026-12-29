@@ -40,7 +40,7 @@ export const createGroup = async (req, res) => {
 };
 
 export const getOwnedGroups = async (req, res) => {
-  
+
   try {
     const groups = await Group.find({
       owner: req.user._id,
@@ -56,7 +56,7 @@ export const getOwnedGroups = async (req, res) => {
       message: "Failed to get groups.",
     });
   }
-  
+
 };
 
 export const getGroupById = async (req, res) => {
@@ -147,7 +147,7 @@ export const addMember = async (req, res) => {
         message: "Only the group owner can add members.",
       });
     }
-  
+
 
     const userToAdd = await User.findById(userId);
 
@@ -190,7 +190,7 @@ export const addMember = async (req, res) => {
       message: "Member added successfully.",
       group: updatedGroup,
     });
-    
+
   } catch (error) {
     return res.status(500).json({
       success: false,
@@ -203,7 +203,7 @@ export const removeMember = async (req, res) => {
   try {
     const { groupId, userId } = req.params;
 
-    if ( !mongoose.isValidObjectId(groupId)  || !mongoose.isValidObjectId(userId)) {
+    if (!mongoose.isValidObjectId(groupId) || !mongoose.isValidObjectId(userId)) {
       return res.status(400).json({
         success: false,
         message: "Valid group ID and user ID are required.",
@@ -221,9 +221,9 @@ export const removeMember = async (req, res) => {
 
     const isOwner = group.owner.equals(req.user._id);
 
-    const isMember = group.members.some((member) => 
+    const isMember = group.members.some((member) =>
       member.user.equals(req.user._id)
-    ); 
+    );
 
     if (!isMember && !isOwner) {
       return res.status(404).json({
@@ -241,19 +241,18 @@ export const removeMember = async (req, res) => {
 
     if (group.owner.equals(userId)) {
       return res.status(403).json({
-      success: false,
-      message: "Owner cannot be removed from the group.",
-    });
-}
+        success: false,
+        message: "Owner cannot be removed from the group.",
+      });
+    }
 
     const updatedGroup = await Group.findOneAndUpdate(
       { _id: groupId, "members.user": userId },
-      { $pull : { members : { user : userId }}},
-      { returnDocument : "after" },
+      { $pull: { members: { user: userId } } },
+      { returnDocument: "after" },
     );
 
-
-    if(!updatedGroup) {
+    if (!updatedGroup) {
       return res.status(404).json({
         success: false,
         message: "Member not found in group."
@@ -265,11 +264,12 @@ export const removeMember = async (req, res) => {
       message: "Member removed successfully.",
       group: updatedGroup,
     });
-    
-  } catch(error) {
+
+  } catch (error) {
+    console.error(error);
     return res.status(500).json({
-    success: false,
-    message: "Failed to remove member.",
-  });
+      success: false,
+      message: "Failed to remove member.",
+    });
   }
 };
